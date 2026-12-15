@@ -1,0 +1,20 @@
+__pycache__/
+.venv/
+reports/
+jmeter.log
+*.effective.jmx
+# Secrets: keep real values outside the repository (see README "Secrets").
+*.secrets.properties
+secrets.properties
+*.credentials.csv
+.jmeter-secrets/
+.env
+*.pfx
+*.p12
+*.jks
+*.pem
+*.key
+
+# Machine-specific settings (see config/local.cfg.example).
+config/local.cfg
+.pytest_cache/

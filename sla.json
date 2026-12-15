@@ -1,0 +1,20 @@
+{
+  "_help": [
+    "Service level agreements (SLAs) checked after every run started with a settings file, and by /jmeter-analyze. A failed SLA fails the run.",
+    "common: rules applied to every test. tests: extra rules for one test, keyed by TEST_NAME in its settings file (config/<TestName>.cfg).",
+    "A test rule with the same name as a common rule replaces it for that test. Set use_common to false to skip all common rules for a test.",
+    "Tests without a section under tests get only the common rules. Example: \"tests\": { \"MyTest\": { \"use_common\": true, \"rules\": [ { \"name\": \"Login p95\", \"label\": \"UT_Login\", \"metric\": \"response_time\", \"percentile\": 95, \"max\": 1500 } ] } }",
+    "label: exact transaction or HTTP request label in the JTL, a prefix ending in * (for variable labels), or * for every label in rows.",
+    "rows: which rows * and prefixes match: transactions (transaction controller results; plans without transaction controllers use their HTTP requests), requests (HTTP requests) or all. Default: requests.",
+    "per_label: true checks each matching label separately (every transaction must pass); false checks the matching rows together. Default: false.",
+    "metric: response_time (elapsed), server_time (Latency - Connect; HTTP requests only), error_pct, or throughput (per second).",
+    "percentile: for response_time and server_time, a percentile such as 90 or 95, or avg. Evaluated on steady state, nearest-rank.",
+    "max / min: the threshold, in ms for times, percent for error_pct, per second for throughput. Pass means below max, or at or above min."
+  ],
+  "common": [
+    { "name": "Transaction p90", "label": "*", "rows": "transactions", "per_label": true, "metric": "response_time", "percentile": 90, "max": 2000 },
+    { "name": "Transaction errors", "label": "*", "rows": "transactions", "per_label": true, "metric": "error_pct", "max": 1 },
+    { "name": "Overall errors", "label": "*", "rows": "requests", "metric": "error_pct", "max": 1 }
+  ],
+  "tests": {}
+}

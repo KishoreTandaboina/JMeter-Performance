@@ -1,0 +1,10 @@
+# Machine-specific settings, read before every test's settings file. Copy this file to
+# config/local.cfg and edit it; local.cfg is ignored by git, so each person or build agent keeps their own.
+# Leave values out to use the defaults: JMeter from JMETER_PATH, JMETER_HOME or PATH.
+
+# JMeter executable, if it is not found automatically.
+#JMETER_PATH=C:/apache-jmeter-5.6.3/bin/jmeter.bat
+# JMeter user properties file for every test on this machine (dashboard settings, for example).
+#USER_PROPERTIES=
+# Where runs and execution logs are written.
+#OUTPUT_DIR=reports
