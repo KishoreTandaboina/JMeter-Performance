@@ -16,10 +16,13 @@ otherwise. Explain assumptions and any required plugins or data files. Do not ru
 
 Follow these so the plan works with the launchers, `sla.json` and `/jmeter-analyze`:
 
-- Save plans as `TestPlans/<TestName>.jmx` and test data under `TestPlans/data/<TestName>/`. Do not
+- Each application has its own folder, `testplans/<App>/` (for example `testplans/Shop/`), holding
+  its plans, a `data/` folder and a `config/` folder. Ask which application the plan belongs to if
+  it is unclear, and reuse its folder when it exists.
+- Save plans as `testplans/<App>/<TestName>.jmx` and test data under `testplans/<App>/data/`. Do not
   overwrite an existing plan without asking.
-- Create the test's settings file `config/<TestName>.cfg` by copying `config/_template.cfg`: set
-  `JMX_FILE=TestPlans/<TestName>.jmx`, `TEST_NAME=<TestName>` and the load the user asked for (or
+- Create the test's settings file `testplans/<App>/config/<TestName>.cfg` by copying `config/_template.cfg`: set
+  `JMX_FILE=testplans/<App>/<TestName>.jmx`, `TEST_NAME=<TestName>` and the load the user asked for (or
   modest defaults). Use forward slashes. `TEST_NAME` names the reports and selects SLAs.
 - Use one standard Thread Group. The settings file replaces its users, ramp-up, duration and loops
   for each run (or runs it as a step load with `LOAD_MODEL=ultimate`), so set modest defaults in
@@ -34,7 +37,7 @@ Follow these so the plan works with the launchers, `sla.json` and `/jmeter-analy
 - Add assertions to each request: response code, plus content that proves the right page or data
   came back.
 - Reference test data with paths relative to the plan's folder (for example
-  `data/<TestName>/search_terms.csv`), never absolute paths. Note any data file the user must create,
+  `data/search_terms.csv`), never absolute paths. Note any data file the user must create,
   and keep personal data out of data files.
 - Disable listeners such as View Results Tree and Aggregate Report (`enabled="false"`). The runner
   records results itself.
@@ -52,7 +55,7 @@ Follow these so the plan works with the launchers, `sla.json` and `/jmeter-analy
 ## Verify and hand over
 
 1. Check the plan, its data files and secret warnings with the runner's environment check:
-   `python jmeter_tool.py --config config/<TestName>.cfg --check`
+   `python tools/jmeter_tool.py --config testplans/<App>/config/<TestName>.cfg --check`
    Fix any `FAIL` for the plan or its files, and explain any `WARN`.
 2. Summarize the plan: thread group defaults, transactions and requests, assertions, extractors,
    timers, data files, required properties and plugins, the settings file, and assumptions.

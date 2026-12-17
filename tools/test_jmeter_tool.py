@@ -44,7 +44,7 @@ class ReportTests(unittest.TestCase):
 
     @staticmethod
     def run_dirs(output):
-        return [path for path in output.iterdir() if path.name != "execution-logs"]
+        return list((output / "excel-html-reports").iterdir())
 
     @staticmethod
     def execution_log(output):
@@ -210,6 +210,27 @@ class ReportTests(unittest.TestCase):
         self.assertIn("JMeter Exit Code: 3", log)
         self.assertIn("Outcome: ERROR: JMeter exited with code 3 without creating results", log)
         self.assertIn("END OF JMETER LOAD TEST", log)
+
+    def test_errors_in_the_jmeter_log_fail_a_run_whose_samples_passed(self):
+        plan = self.root / "plan.jmx"
+        plan.write_text("<jmeterTestPlan/>", encoding="utf-8")
+        output = self.root / "output"
+
+        def broken_script(command, cwd, check):
+            result = self.fake_jmeter(command, cwd, check)
+            if "-n" in command:
+                Path(command[command.index("-j") + 1]).write_text(
+                    "2026-12-17 13:18:54,185 INFO o.a.j.JMeter: started\n"
+                    "2026-12-17 13:18:54,186 ERROR o.a.j.JMeter: Uncaught exception in thread ThreadGroup 1-1\n"
+                    "BUG! exception in phase 'semantic analysis'\n", encoding="utf-8")
+            return result
+
+        with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
+             patch("jmeter_tool.subprocess.run", side_effect=broken_script), patch("sys.stderr"):
+            self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output), "--confirm", "RUN"]), 1)
+        log = self.execution_log(output)
+        self.assertIn("JMeter Log Errors: 1, first: o.a.j.JMeter: Uncaught exception in thread ThreadGroup 1-1", log)
+        self.assertIn("Outcome: FAILED: JMeter logged 1 error(s)", log)
 
     def test_jmeter_path_environment_variable_is_used_unless_overridden(self):
         plan = self.root / "plan.jmx"
@@ -468,7 +489,7 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
     def test_settings_file_maps_to_options_for_the_chosen_load_model(self):
         with patch.dict(os.environ, {"PLANS": str(self.root)}):
             path = self.write_settings("T.cfg", "# comment\nJMX_FILE=%PLANS%/t.jmx\nTEST_NAME=T\nLOAD_MODEL=ultimate\n"
-                                                "THREADS=9\nSTEP_START_USERS=5\nSTEP_COUNT=2\nSTEP_HOLD=60\nVU=\n"
+                                                "THREADS=9\nSTEP_START_USERS=5\nSTEP_COUNT=2\nSTEP_HOLD=60\n"
                                                 "SAME_USER_ON_EACH_ITERATION=\"false\"\n")
             settings = jmeter_tool.read_settings(path)
         self.assertTrue(settings["JMX_FILE"].startswith(str(self.root)))
@@ -482,6 +503,16 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
         bad = self.write_settings("Bad.cfg", "THREDS=5\n")
         with self.assertRaisesRegex(ValueError, "unknown setting THREDS"):
             jmeter_tool.read_settings(bad)
+        legacy = self.write_settings("Legacy.cfg", "SLA_FILE=other.json\n")
+        with self.assertRaisesRegex(ValueError, "SLA_FILE is no longer supported"):
+            jmeter_tool.read_settings(legacy)
+        old_label = self.write_settings("OldLabel.cfg", "VU=2\n")
+        with self.assertRaisesRegex(ValueError, "VU is no longer supported"):
+            jmeter_tool.read_settings(old_label)
+        commented = self.write_settings("Commented.cfg", "LOAD_MODEL=standard # or ultimate\nDURATION= # seconds\n"
+                                                         "TEST_NAME=\"Shop #1\"  # quoted\nJMX_FILE=a#b.jmx\n")
+        self.assertEqual(jmeter_tool.read_settings(commented),
+                         {"LOAD_MODEL": "standard", "DURATION": "", "TEST_NAME": "Shop #1", "JMX_FILE": "a#b.jmx"})
 
     def test_config_run_merges_local_settings_builds_label_and_skips_prompt_with_confirm(self):
         plan = self.root / "plan.jmx"
@@ -490,11 +521,11 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
         self.write_settings("local.cfg", f"JMETER_PATH=C:/jm/bin/jmeter.bat\nOUTPUT_DIR={self.root / 'ignored'}\n")
         config = self.write_settings("Shop.cfg", f"JMX_FILE={plan}\nTEST_NAME=Shop\nOUTPUT_DIR={output}\nTHREADS=4\n"
                                                  "RAMP_UP=2\nLOOP_COUNT=INFINITE\nSPECIFY_THREAD_LIFETIME=true\n"
-                                                 "DURATION=60\nSLA_FILE=\n")
+                                                 "DURATION=60\n")
         with patch("jmeter_tool.shutil.which", return_value="jmeter") as which, \
              patch("builtins.input") as prompt, \
              patch("jmeter_tool.subprocess.run", side_effect=self.fake_jmeter):
-            self.assertEqual(jmeter_tool.main(["--config", str(config), "--confirm", "RUN", "--threads", "6"]), 0)
+            self.assertEqual(jmeter_tool.main(["--config", str(config), "--confirm", "RUN", "--threads", "6", "--sla", ""]), 0)
         prompt.assert_not_called()
         which.assert_called_once_with("C:/jm/bin/jmeter.bat")
         run_dir, = self.run_dirs(output)
@@ -506,10 +537,10 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
         plan.write_text(self.THREAD_GROUP_PLAN, encoding="utf-8")
         config = self.write_settings("Std.cfg", f"JMX_FILE={plan}\nOUTPUT_DIR={self.root / 'out'}\nTHREADS=4\n"
                                                 "SPECIFY_THREAD_LIFETIME=true\nDURATION=60\nSTEP_START_USERS=9\n"
-                                                "STEP_COUNT=9\nSTEP_HOLD=9\nSLA_FILE=\n")
+                                                "STEP_COUNT=9\nSTEP_HOLD=9\n")
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), patch("builtins.input", return_value="no"), \
              patch("sys.stdout") as stdout:
-            self.assertEqual(jmeter_tool.main(["--config", str(config), "--load-model", "ultimate",
+            self.assertEqual(jmeter_tool.main(["--config", str(config), "--load-model", "ultimate", "--sla", "",
                                                "--step-start-users", "2", "--step-count", "2", "--step-hold", "5"]), 1)
         printed = "".join(call.args[0] for call in stdout.write.call_args_list)
         self.assertIn("Ultimate Thread Group, peak users=4", printed)

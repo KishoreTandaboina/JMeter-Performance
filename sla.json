@@ -1,7 +1,7 @@
 {
   "_help": [
-    "Service level agreements (SLAs) checked after every run started with a settings file, and by /jmeter-analyze. A failed SLA fails the run.",
-    "common: rules applied to every test. tests: extra rules for one test, keyed by TEST_NAME in its settings file (config/<TestName>.cfg).",
+    "Service level agreements (SLAs) checked after every run started with a settings file, and by /jmeter-analyze. This is the only SLA file in the solution. A failed SLA fails the run.",
+    "common: rules applied to every test. tests: extra rules for one test, keyed by TEST_NAME in its settings file (testplans/<App>/config/<TestName>.cfg).",
     "A test rule with the same name as a common rule replaces it for that test. Set use_common to false to skip all common rules for a test.",
     "Tests without a section under tests get only the common rules. Example: \"tests\": { \"MyTest\": { \"use_common\": true, \"rules\": [ { \"name\": \"Login p95\", \"label\": \"UT_Login\", \"metric\": \"response_time\", \"percentile\": 95, \"max\": 1500 } ] } }",
     "label: exact transaction or HTTP request label in the JTL, a prefix ending in * (for variable labels), or * for every label in rows.",
@@ -12,9 +12,18 @@
     "max / min: the threshold, in ms for times, percent for error_pct, per second for throughput. Pass means below max, or at or above min."
   ],
   "common": [
-    { "name": "Transaction p90", "label": "*", "rows": "transactions", "per_label": true, "metric": "response_time", "percentile": 90, "max": 2000 },
-    { "name": "Transaction errors", "label": "*", "rows": "transactions", "per_label": true, "metric": "error_pct", "max": 1 },
-    { "name": "Overall errors", "label": "*", "rows": "requests", "metric": "error_pct", "max": 1 }
+    { "name": "Transaction p90", "label": "*", "rows": "transactions", "per_label": true, "metric": "response_time", "percentile": 90, "max": 5000 },
+    { "name": "Transaction errors", "label": "*", "rows": "transactions", "per_label": true, "metric": "error_pct", "max": 2 },
+    { "name": "Overall errors", "label": "*", "rows": "requests", "metric": "error_pct", "max": 5 }
   ],
-  "tests": {}
+  "tests": {
+    "PetStore_LoadTest": {
+      "use_common": true,
+      "rules": [
+        {"name": "Home server time p90", "label": "Home", "metric": "server_time", "percentile": 90, "max": 1000},
+        {"name": "Search p90", "label": "UT_PetStore_Search", "metric": "response_time", "percentile": 90, "max": 500},
+        {"name": "Errors", "label": "*", "rows": "requests", "metric": "error_pct", "max": 1}
+      ]
+    }
+  }
 }

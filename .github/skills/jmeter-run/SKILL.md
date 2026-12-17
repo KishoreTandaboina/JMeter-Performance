@@ -5,7 +5,7 @@ disable-model-invocation: true
 ---
 # Prepare a JMeter load test run
 
-Create or update the test's settings file, `config/<TestName>.cfg`, for the
+Create or update the test's settings file, `testplans/<App>/config/<TestName>.cfg`, for the
 load the user describes, check that it can run, and hand it over to the user
 to start. The user always starts the test and types `RUN`; this skill never
 does. The format of the settings file is in
@@ -18,10 +18,11 @@ Read these from the text after the command. Ask for anything required that is
 missing rather than guessing. Keep the settings file's current value for
 anything optional that is not given.
 
-- **Test** (required): a test name (`config/<TestName>.cfg`), a settings file
+- **Test** (required): a test name (`testplans/<App>/config/<TestName>.cfg`), a settings file
   path, or a JMX path. For a JMX path, use the settings file whose `JMX_FILE`
-  is that plan. If there is none, create `config/<TestName>.cfg` from the
-  template, with `TestName` taken from the JMX file name.
+  is that plan. If there is none, create `testplans/<App>/config/<TestName>.cfg` from the
+  template, with `<App>` the plan's folder under `testplans/` and `TestName` taken from the
+  JMX file name.
 - **Load model**, either:
   - **standard**: users (`THREADS`), ramp-up, duration or loop count, and
     optionally startup delay, delay thread creation, and same user on each
@@ -34,7 +35,6 @@ anything optional that is not given.
   ramp-up", or "step from 10 to 50 users in steps of 10, 5 minutes each".
 - **Action after a sampler error**: `continue` (default), `startnextloop`,
   `stopthread`, `stoptest` or `stoptestnow`.
-- **Scope label** (`VU`): leave it empty to build it from the load settings.
 - **SLA file, secrets file, user properties or output folder**: change these
   only if the user asks.
 
@@ -71,7 +71,7 @@ anything optional that is not given.
 4. **Check readiness.** Run:
 
    ```powershell
-   python jmeter_tool.py --config config/<TestName>.cfg --check
+   python tools/jmeter_tool.py --config testplans/<App>/config/<TestName>.cfg --check
    ```
 
    It reports `OK`, `WARN` or `FAIL` for:
@@ -86,7 +86,7 @@ anything optional that is not given.
    Then add these two checks:
    - **Missing secrets file:** if the plan uses `${__P(...)}` and there is no
      secrets file, suggest `/jmeter-secrets`. Never open a secrets file.
-   - **No SLAs for this test:** if `sla.json` (or `SLA_FILE`) has no `tests`
+   - **No SLAs for this test:** if `sla.json` has no `tests`
      entry for `TEST_NAME`, say that only the common rules apply, and suggest
      `/jmeter-sla`.
 5. **Dry run.** Answer `no` at the prompt, so the runner prints the effective
@@ -117,12 +117,12 @@ anything optional that is not given.
 ## Rules
 
 - Never start a load test:
-  - don't run the launchers or `jmeter_tool.py` with any input other than
+  - don't run the launchers or `tools/jmeter_tool.py` with any input other than
     `no`;
   - don't pass `--confirm`;
   - never run JMeter directly.
 - Change only the test's settings file. Do not change the JMX,
-  `jmeter_tool.py`, `config/local.cfg`, `sla.json` or secrets files.
+  `tools/jmeter_tool.py`, `config/local.cfg`, `sla.json` or secrets files.
 - Never open, print or copy secrets files or credentials CSV files.
 - If the requested load is unusually high for the target, or the target looks
   like a production or third-party system, point it out and ask the user to

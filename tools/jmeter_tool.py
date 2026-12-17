@@ -490,6 +490,21 @@ def filename_component(value: str, field: str) -> str:
     return component
 
 
+LOG_ERROR = re.compile(r"^\S+ \S+ (?:ERROR|FATAL) (.*)$")
+
+
+def jmeter_log_errors(log: Path) -> list[str]:
+    """ERROR and FATAL lines from JMeter's log, such as script failures or uncaught exceptions that stop threads."""
+    if not log.is_file():
+        return []
+    errors = []
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        match = LOG_ERROR.match(line)
+        if match:
+            errors.append(match.group(1).strip()[:200])
+    return errors
+
+
 def append_log(path: Path, lines: list[str]) -> None:
     with path.open("a", encoding="utf-8") as stream:
         stream.write("\n".join(lines) + "\n")
@@ -497,12 +512,12 @@ def append_log(path: Path, lines: list[str]) -> None:
 
 # ------------------------------------------------------------ Settings files ---
 
-# KEY=value settings files (config\<TestName>.cfg) map onto command-line options, so the batch and shell
+# KEY=value settings files (testplans\<App>\config\<TestName>.cfg) map onto command-line options, so the batch and shell
 # launchers stay thin and the same file works on every platform. Values are data, never executed.
 COMMON_KEYS = {
-    "JMX_FILE": "--plan", "TEST_NAME": "--spec-id", "VU": "--label", "OUTPUT_DIR": "--output",
+    "JMX_FILE": "--plan", "TEST_NAME": "--spec-id", "OUTPUT_DIR": "--output",
     "JMETER_PATH": "--jmeter", "USER_PROPERTIES": "--user-properties", "SECRETS_FILE": "--secrets",
-    "SLA_FILE": "--sla", "LOAD_MODEL": "--load-model", "ON_SAMPLE_ERROR": "--on-sample-error",
+    "LOAD_MODEL": "--load-model", "ON_SAMPLE_ERROR": "--on-sample-error",
     "SAME_USER_ON_EACH_ITERATION": "--same-user-on-each-iteration",
 }
 STANDARD_KEYS = {
@@ -515,7 +530,11 @@ STEP_KEYS = {
     "STEP_RAMP_UP": "--step-ramp-up", "STEP_HOLD": "--step-hold", "STEP_SHUTDOWN": "--step-shutdown",
 }
 SETTINGS_KEYS = {**COMMON_KEYS, **STANDARD_KEYS, **STEP_KEYS, "UTG_SCHEDULE": "--utg-schedule"}
-PATH_KEYS = {"JMX_FILE", "OUTPUT_DIR", "JMETER_PATH", "USER_PROPERTIES", "SECRETS_FILE", "SLA_FILE"}
+PATH_KEYS = {"JMX_FILE", "OUTPUT_DIR", "JMETER_PATH", "USER_PROPERTIES", "SECRETS_FILE"}
+# Every run started from a settings file checks this one file, at the workspace root.
+SLA_FILE = Path("sla.json")
+# Run folders (JTL, Excel, HTML dashboard) go here, under the output folder.
+RUNS_FOLDER = "excel-html-reports"
 LOCAL_SETTINGS = "local.cfg"
 
 
@@ -532,15 +551,31 @@ def read_settings(path: Path) -> dict[str, str]:
         key = key.strip().upper()
         if not separator or not re.fullmatch(r"[A-Z_]+", key):
             raise ValueError(f"{path}:{number}: expected KEY=value")
+        if key == "VU":
+            raise ValueError(f"{path}:{number}: VU is no longer supported; the report label is built from the load "
+                             "settings, for example 2Users120Secs. Remove this line.")
+        if key == "SLA_FILE":
+            raise ValueError(f"{path}:{number}: SLA_FILE is no longer supported; every test uses sla.json at the "
+                             "workspace root. Remove this line and put the test's rules under \"tests\" in sla.json.")
         if key not in SETTINGS_KEYS:
             raise ValueError(f"{path}:{number}: unknown setting {key}; known settings: {', '.join(sorted(SETTINGS_KEYS))}")
-        value = value.strip()
+        value = strip_inline_comment(value)
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
         if key in PATH_KEYS and value:
             value = os.path.expanduser(os.path.expandvars(value))
         settings[key] = value
     return settings
+
+
+def strip_inline_comment(value: str) -> str:
+    """Drop a trailing comment ("THREADS=5  # users"); a quoted value keeps any # inside its quotes."""
+    value = value.strip()
+    if value[:1] in ("\"", "'"):
+        end = value.find(value[0], 1)
+        if end > 0 and re.fullmatch(r"(\s+#.*)?", value[end + 1:]):
+            return value[:end + 1]
+    return re.sub(r"(^|\s+)#.*$", "", value).strip()
 
 
 def load_settings(config: Path) -> dict[str, str]:
@@ -824,7 +859,7 @@ def run(plan: Path, jmeter: str | None, output_root: Path,
     configured, executable = resolve_jmeter(jmeter)
     if not executable:
         raise ValueError(f"JMeter not found: {configured}. Install JMeter, then set JMETER_PATH or JMETER_HOME, "
-                         "add it to PATH, or pass --jmeter (see python jmeter_tool.py --check).")
+                         "add it to PATH, or pass --jmeter (see python tools/jmeter_tool.py --check).")
     check_ultimate_plugin(tree, executable)
     check_command_safe([executable, str(plan), str(output_root.resolve()),
                         *(str(path) for path in (user_properties, secrets) if path is not None)])
@@ -868,16 +903,17 @@ def run(plan: Path, jmeter: str | None, output_root: Path,
     report_name = f"{timestamp}-{spec_name}-{scope}"
     run_name = f"{timestamp}-{spec_name}"
     output_root = output_root.resolve()
-    output_root.mkdir(parents=True, exist_ok=True)
+    runs_root = output_root / RUNS_FOLDER
+    runs_root.mkdir(parents=True, exist_ok=True)
     for attempt in range(1, 1000):
-        output = output_root / (run_name if attempt == 1 else f"{run_name}-{attempt}")
+        output = runs_root / (run_name if attempt == 1 else f"{run_name}-{attempt}")
         try:
             output.mkdir()
             break
         except FileExistsError:
             continue
     else:
-        raise ValueError(f"Could not create a unique run folder for {run_name} in {output_root}")
+        raise ValueError(f"Could not create a unique run folder for {run_name} in {runs_root}")
     jtl = output / f"{report_name}.jtl"
     logs = output_root / "execution-logs"
     logs.mkdir(parents=True, exist_ok=True)
@@ -948,6 +984,10 @@ def run(plan: Path, jmeter: str | None, output_root: Path,
                 tree.write(stream, encoding="UTF-8", xml_declaration=True)
         result = run_jmeter(command, plan.parent)
         summary.append(f"JMeter Exit Code: {result.returncode}")
+        log_errors = jmeter_log_errors(log)
+        if log_errors:
+            summary.append(f"JMeter Log Errors: {len(log_errors)}, first: {log_errors[0]}")
+            print(f"JMeter logged {len(log_errors)} error(s); first: {log_errors[0]}", file=sys.stderr)
         if not jtl.is_file():
             raise ValueError(f"JMeter exited with code {result.returncode} without creating results: {jtl}")
         summary.append(f"Results: {jtl}")
@@ -975,7 +1015,8 @@ def run(plan: Path, jmeter: str | None, output_root: Path,
             print(f"JMeter exited with code {result.returncode}; inspect {log}", file=sys.stderr)
             return 1
         problems = ([f"{failures} sample(s) failed"] if failures else []) + \
-                   ([f"{sla_failures} SLA check(s) failed"] if sla_failures else [])
+                   ([f"{sla_failures} SLA check(s) failed"] if sla_failures else []) + \
+                   ([f"JMeter logged {len(log_errors)} error(s)"] if log_errors else [])
         if problems:
             outcome = "FAILED: " + ", ".join(problems)
             print(f"{', '.join(problems)}; inspect {jtl} and {log}", file=sys.stderr)
@@ -1093,8 +1134,11 @@ def check_environment(args: argparse.Namespace, plan: Path | None, secrets_given
     java_home = os.environ.get("JAVA_HOME", "").strip().strip('"')
     java = shutil.which("java") or (shutil.which(str(Path(java_home) / "bin" / "java")) if java_home else None)
     if java:
-        probe = subprocess.run([java, "-version"], capture_output=True, text=True, check=False)
-        report("OK", "Java", ((probe.stderr or probe.stdout).splitlines() or [java])[0])
+        try:
+            probe = subprocess.run([java, "-version"], capture_output=True, text=True, check=False, timeout=30)
+            report("OK", "Java", ((probe.stderr or probe.stdout).splitlines() or [java])[0])
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            report("FAIL", "Java", f"{java} could not be run: {exc}")
     else:
         report("FAIL", "Java", "not found on PATH or in JAVA_HOME; install a Java version supported by JMeter")
     configured, executable = resolve_jmeter(args.jmeter)
@@ -1151,8 +1195,10 @@ def check_environment(args: argparse.Namespace, plan: Path | None, secrets_given
         except ValueError as exc:
             report("FAIL", "SLA file", str(exc))
     if executable and plan is not None:
+        secrets = args.secrets if secrets_given else default_secrets(args.spec_id or plan.stem)
         try:
-            check_command_safe([executable, str(plan.resolve()), str(args.output.resolve())])
+            check_command_safe([executable, str(plan.resolve()), str(args.output.resolve()),
+                                *(str(p.resolve()) for p in (args.user_properties, secrets) if p is not None)])
         except ValueError as exc:
             report("FAIL", "Paths", str(exc))
     failed, warnings = results.count("FAIL"), results.count("WARN")
@@ -1189,15 +1235,14 @@ def main(argv: list[str] | None = None) -> int:
     pairs = settings_to_argv(settings_file)
     config_argv = [token for option, value in zip(pairs[::2], pairs[1::2]) if option not in cli_options
                    for token in (option, value)]
-    if known.config is not None and "SLA_FILE" not in settings_file and "--sla" not in cli_options \
-            and Path("sla.json").is_file():
-        config_argv += ["--sla", "sla.json"]
+    if known.config is not None and "--sla" not in cli_options and SLA_FILE.is_file():
+        config_argv += ["--sla", str(SLA_FILE)]
     tokens = config_argv + argv
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("plan", type=Path, nargs="?", help="JMeter .jmx test plan (or JMX_FILE in --config)")
     parser.add_argument("--plan", dest="plan_option", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--config", type=Path,
-                        help="Settings file such as config\\MyTest.cfg (KEY=value); config\\local.cfg next to it is "
+                        help="Settings file such as testplans\\MyApp\\config\\MyTest.cfg (KEY=value); config\\local.cfg is "
                              "read first for machine settings. Command-line options override the file.")
     parser.add_argument("--confirm", choices=["RUN"],
                         help="Skip the interactive prompt for unattended runs, for example in CI. Only use it for "

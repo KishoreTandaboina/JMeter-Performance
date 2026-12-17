@@ -18,7 +18,7 @@ class WordReportTests(unittest.TestCase):
         (self.reports / "analysis").mkdir(parents=True)
 
     def make_run(self, name):
-        run = self.reports / name
+        run = self.reports / "excel-html-reports" / name
         (run / "dashboard" / "content" / "js").mkdir(parents=True)
         rows = ["timeStamp,elapsed,label,success,allThreads,URL"]
         for i in range(20):
