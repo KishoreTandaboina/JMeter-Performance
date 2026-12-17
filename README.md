@@ -8,8 +8,9 @@ with stakeholders.
 - **Portable:** no machine paths or client data in the toolkit. JMeter is
   found through `JMETER_PATH`, `JMETER_HOME` or `PATH`, and machine settings
   live in an untracked `config/local.cfg`.
-- **One settings file per test:** `config/<TestName>.cfg` holds the plan, load
-  model and files. The same file works with the Windows and Linux/macOS
+- **One folder per application:** `testplans/<App>/` holds the app's plans, its
+  `data/` and its `config/`, with one settings file per test,
+  `config/<TestName>.cfg`, for the plan, load model and files. The same file works with the Windows and Linux/macOS
   launchers.
 - **SLA gate:** `sla.json` is checked after every run on steady-state data. A
   failed SLA fails the run with a nonzero exit code.
@@ -63,14 +64,15 @@ analysis happen in Copilot chat.
 4. **Check the machine:**
 
    ```powershell
-   python jmeter_tool.py --check
+   python tools/jmeter_tool.py --check
    ```
 5. **Brand the reports** (optional): fill in `config/_report.cfg` with the
    client, project, your company, the author, a logo and a classification.
-6. **Create the test.** Save the plan as `TestPlans/<TestName>.jmx`, with test
-   data under `TestPlans/data/<TestName>/`. Use `/jmeter-create` to start from
+6. **Create the test.** Save the plan as `testplans/<App>/<TestName>.jmx`, with
+   test data under `testplans/<App>/data/`. Use `/jmeter-create` to start from
    requirements, or `/jmeter-refine` to improve an existing plan.
-7. **Configure it.** Copy `config/_template.cfg` to `config/<TestName>.cfg`
+7. **Configure it.** Copy `config/_template.cfg` to
+   `testplans/<App>/config/<TestName>.cfg`
    and set the load, or ask `/jmeter-run` to do it. Add SLA targets with
    `/jmeter-sla`, and secrets with `/jmeter-secrets`.
 8. **Run it.** Run `Start_LoadTest.bat <TestName>` (Windows) or
@@ -83,18 +85,19 @@ analysis happen in Copilot chat.
 
 | Path | Contents | In git |
 |---|---|---|
-| `TestPlans/` | The project's JMX plans, and their test data in `TestPlans/data/<TestName>/` | Yes |
-| `config/<TestName>.cfg` | One settings file per test | Yes |
+| `testplans/<App>/` | One folder per application: its JMX plans | Yes |
+| `testplans/<App>/data/` | The application's test data | Yes |
+| `testplans/<App>/config/<TestName>.cfg` | One settings file per test | Yes |
 | `config/_template.cfg` | Template listing every setting | Yes |
 | `config/_report.cfg` | Word report branding | Yes |
 | `config/local.cfg` | This machine's settings, such as `JMETER_PATH` (from `local.cfg.example`) | **No** |
-| `sla.json` | SLA rules: common, plus per test | Yes |
+| `sla.json` | The only SLA file: common rules, plus per test | Yes |
 | `Start_LoadTest.bat`, `start_loadtest.sh` | Launchers | Yes |
-| `jmeter_tool.py` | Runner: settings, load overrides, SLA gate, reports, `--check` | Yes |
-| `report_tool.py` | Converts an analysis to a branded Word report | Yes |
+| `tools/jmeter_tool.py` | Runner: settings, load overrides, SLA gate, reports, `--check` | Yes |
+| `tools/report_tool.py` | Converts an analysis to a branded Word report | Yes |
+| `tools/test_*.py` | Unit tests for both tools | Yes |
 | `New-SecretsFile.ps1` | Creates private secrets files (Windows) | Yes |
 | `.github/skills/` | Copilot skills | Yes |
-| `examples/` | Worked examples: plans, data, settings and SLAs | Optional |
 | `reports/` | Run results, execution logs and analyses | **No** |
 | `~/.jmeter-secrets/` | Private secrets, outside the repository | **No** |
 
@@ -104,7 +107,7 @@ Six Copilot skills in [.github/skills](.github/skills) cover the workflow:
 
 | Skill | What it does | Changes |
 |---|---|---|
-| `/jmeter-create` | Creates a JMX plan from your requirements, with its settings file. | `TestPlans/`, `config/<TestName>.cfg` |
+| `/jmeter-create` | Creates a JMX plan from your requirements, with its settings file. | `testplans/<App>/`, its `config/<TestName>.cfg` |
 | `/jmeter-refine` | Reviews a plan and fixes assertions, correlation, labels, data, load model and listeners. | The plan |
 | `/jmeter-secrets` | Makes a plan secret-safe and creates your private secrets or credentials files. | The plan, files in `~/.jmeter-secrets` |
 | `/jmeter-sla` | Adds, changes or reviews SLA rules. | `sla.json` |
@@ -130,10 +133,10 @@ before sharing plans or response data with any AI service.
 ### Examples for each skill
 
 ```text
-/jmeter-create Create TestPlans/Shop_Browse.jmx. Steps: GET https://shop.example.com/ (expect 200 and "Welcome"),
+/jmeter-create Create testplans/Shop/Shop_Browse.jmx. Steps: GET https://shop.example.com/ (expect 200 and "Welcome"),
                then GET /products/42 (expect 200 and "Add to cart"). Think time 2-5 s between steps.
-/jmeter-refine TestPlans/Shop_Browse.jmx Make the data paths portable and strengthen the assertions.
-/jmeter-secrets TestPlans/Shop_Checkout.jmx multiple accounts
+/jmeter-refine testplans/Shop/Shop_Browse.jmx Make the data paths portable and strengthen the assertions.
+/jmeter-secrets testplans/Shop/Shop_Checkout.jmx multiple accounts
 /jmeter-sla Shop_Browse: Product page p95 under 800 ms, errors below 1%
 /jmeter-sla review Shop_Browse
 /jmeter-run Shop_Browse 25 users for 30 minutes, 5 minute ramp-up
@@ -157,21 +160,22 @@ before sharing plans or response data with any AI service.
 
 ### Settings files
 
-Each test has a settings file, `config/<TestName>.cfg`, with one `KEY=value`
-per line. Start from [config/_template.cfg](config/_template.cfg), which
-describes every setting. The file is read as data, never run as a script, and
-an unknown key is an error, so typos are caught.
+Each test has a settings file, `testplans/<App>/config/<TestName>.cfg`, with
+one `KEY=value` per line. Text after ` #` is a comment, for example
+`THREADS=5  # users`. Start from
+[config/_template.cfg](config/_template.cfg), which describes every setting.
+The file is read as data, never run as a script, and an unknown key is an
+error, so typos are caught. The report label is built from the load settings,
+for example `25Users3600Secs`, `50UsersStep1660Secs` or `20UsersUTG640Secs`.
 
 | Setting | Meaning |
 |---|---|
-| `JMX_FILE` | Plan to run. |
+| `JMX_FILE` | Plan to run, for example `testplans/Shop/Shop_Browse.jmx`. |
 | `TEST_NAME` | Test name in report names. It also selects the test's rules in `sla.json`. Default: the JMX file name. |
-| `VU` | Report scope label. When empty, it is built from the load, for example `25Users3600Secs`, `50UsersStep1660Secs` or `20UsersUTG640Secs`. |
 | `LOAD_MODEL` | `standard` (Thread Group settings) or `ultimate` (step load). |
 | `ON_SAMPLE_ERROR`, `SAME_USER_ON_EACH_ITERATION` | Apply to both load models. |
 | `THREADS`, `RAMP_UP`, `LOOP_COUNT`, `DELAY_THREAD_CREATION`, `SPECIFY_THREAD_LIFETIME`, `DURATION`, `STARTUP_DELAY` | Standard Thread Group; see [Load profiles](#load-profiles). |
 | `STEP_START_USERS`, `STEP_USERS`, `STEP_COUNT`, `STEP_RAMP_UP`, `STEP_HOLD`, `STEP_SHUTDOWN`, `UTG_SCHEDULE` | Step load. |
-| `SLA_FILE` | SLA rules to check after the run. Default: `sla.json` when present. Set it empty to skip. |
 | `SECRETS_FILE` | Private secrets file. Default: `~/.jmeter-secrets/<TEST_NAME>.secrets.properties`, or `JMETER_SECRETS`, when it exists. |
 | `USER_PROPERTIES` | JMeter user properties for the run and the dashboard. |
 | `OUTPUT_DIR` | Output folder. Default: `reports`. |
@@ -179,7 +183,9 @@ an unknown key is an error, so typos are caught.
 
 **How paths work:**
 - Use forward slashes, so the same file works on every platform.
-- Relative paths are relative to the workspace folder.
+- Paths in settings files are relative to the workspace folder. Data paths
+  inside a plan are relative to the plan's folder, for example
+  `data/products.csv`.
 - `%VAR%`, `$VAR` and `~` are expanded.
 
 **Where values come from:**
@@ -191,8 +197,8 @@ an unknown key is an error, so typos are caught.
 ### Launchers
 
 ```powershell
-.\Start_LoadTest.bat                         # lists the tests in config\ and asks which one to run
-.\Start_LoadTest.bat Shop_Browse             # runs config\Shop_Browse.cfg
+.\Start_LoadTest.bat                         # lists the tests in testplans\ and asks which one to run
+.\Start_LoadTest.bat Shop_Browse             # runs testplans\<App>\config\Shop_Browse.cfg
 .\Start_LoadTest.bat path\to\other.cfg       # runs another settings file
 .\Start_LoadTest.bat Shop_Browse --threads 5 # options after the test override its settings
 .\Start_LoadTest.bat Shop_Browse --check     # checks the machine and the test's files
@@ -202,24 +208,26 @@ an unknown key is an error, so typos are caught.
 ./start_loadtest.sh Shop_Browse              # Linux and macOS: same arguments
 ```
 
-Both launchers print the plan, the JMeter used, the secrets file path, the
-effective load profile and the SLA rule count. They then ask you to type `RUN`.
-The batch file pauses at the end unless `CI` or `NO_PAUSE` is set.
+A test name is looked up in every application's `config/` folder, so test
+names must be unique across applications. Both launchers print the plan, the
+JMeter used, the secrets file path, the effective load profile and the SLA
+rule count. They then ask you to type `RUN`. The batch file pauses at the end
+unless `CI` or `NO_PAUSE` is set.
 
 You can also call the runner directly, with a settings file or with options
 only:
 
 ```powershell
-python jmeter_tool.py --config config/Shop_Browse.cfg
-python jmeter_tool.py TestPlans/Shop_Browse.jmx --threads 25 --ramp-up 60 `
+python tools/jmeter_tool.py --config testplans/Shop/config/Shop_Browse.cfg
+python tools/jmeter_tool.py testplans/Shop/Shop_Browse.jmx --threads 25 --ramp-up 60 `
     --loops infinite --thread-lifetime true --duration 3600 --sla sla.json
-python jmeter_tool.py --help
+python tools/jmeter_tool.py --help
 ```
 
 ### Environment check
 
 ```powershell
-python jmeter_tool.py --check                                 # this machine
+python tools/jmeter_tool.py --check                                 # this machine
 .\Start_LoadTest.bat Shop_Browse --check                      # this machine and one test
 ```
 
@@ -247,8 +255,8 @@ It exits with 1 when something blocks a run.
   - `2`: invalid command-line options.
 - Write the secrets file from the pipeline's secret store to a temporary path,
   set `JMETER_SECRETS` to it, and delete it after the run.
-- Publish `reports/<run folder>` and `reports/execution-logs` as build
-  artifacts.
+- Publish `reports/excel-html-reports/<run folder>` and
+  `reports/execution-logs` as build artifacts.
 
 Example GitHub Actions step on a runner with Java and JMeter installed:
 
@@ -325,7 +333,8 @@ recorded in the log, lists the peak users, the total duration and every row.
 
 ## SLAs
 
-[`sla.json`](sla.json) holds the agreed targets:
+[`sla.json`](sla.json) at the workspace root is the only SLA file. It holds
+the agreed targets:
 
 - **`common`:** rules for every test.
 - **`tests`:** extra rules for one test, under its `TEST_NAME`.
@@ -359,8 +368,9 @@ With `"use_common": false`, a test uses only its own rules.
 
 **When SLAs are checked:**
 
-- **After every run.** With a settings file, `sla.json` is used unless
-  `SLA_FILE` says otherwise; on the command line, use `--sla`.
+- **After every run.** Runs started from a settings file always check
+  `sla.json` at the workspace root. When you run `tools/jmeter_tool.py` directly
+  with a plan, add `--sla sla.json`.
   - Rules are checked on steady state only. For a standard load, that is from
     the end of the ramp-up to the end of the thread lifetime. For a step load,
     it is each step's hold period. Transactions cut off at the end are left
@@ -472,8 +482,9 @@ When threads log in as different users:
 ## Results and logs
 
 **Run folders.** Each run gets its own folder,
-`<output>/<YYYYMMDD-HHMMSS>-<TestName>`, with `-2`, `-3` and so on added if
-two runs start in the same second. Its files are all named
+`<output>/excel-html-reports/<YYYYMMDD-HHMMSS>-<TestName>`, with `-2`, `-3`
+and so on added if two runs start in the same second.
+Its files are all named
 `<YYYYMMDD-HHMMSS>-<TestName>-<scope>`:
 
 | File | Contents |
@@ -557,8 +568,8 @@ charts are drawn from the same `.jtl` file instead.
 the Markdown:
 
 ```powershell
-python report_tool.py reports/analysis/Analysis_single_20261215_162955_Shop_Browse.md
-python report_tool.py reports/analysis --client "Contoso" --classification "Confidential"
+python tools/report_tool.py reports/analysis/Analysis_single_20261215_162955_Shop_Browse.md
+python tools/report_tool.py reports/analysis --client "Contoso" --classification "Confidential"
 ```
 
 ## Security
@@ -587,25 +598,23 @@ python report_tool.py reports/analysis --client "Contoso" --classification "Conf
 
 ## Examples
 
-[examples/](examples) holds a worked example, the JPetStore demo site, and
-`demoblaze-test.jmx`:
-- `examples/TestPlans/PetStore_LoadTest.jmx`, with its data;
-- `examples/config/PetStore_LoadTest.cfg`;
-- `examples/sla.json`.
+`testplans/` already holds four applications to learn from. Each has its
+plan, data and settings file:
 
-Run it with:
+| Application | Test | Run it with |
+|---|---|---|
+| `testplans/SampleApp/` | `SampleApp`: one account per user from a private credentials CSV, re-login when the session drops, then several pages, with correlation and user properties | `.\Start_LoadTest.bat SampleApp` |
+| `testplans/PetStore/` | `PetStore_LoadTest`: home page and CSV-driven search, with SLAs in `sla.json` | `.\Start_LoadTest.bat PetStore_LoadTest` |
+| `testplans/Demoblaze/` | `demoblaze-test`: one page, iteration-based load | `.\Start_LoadTest.bat demoblaze-test` |
+| `testplans/secrets-test/` | `secret-app`: login, secure page and logout, with the username and password from the secrets file (`secretapp.username`, `secretapp.password`) and content assertions | `.\Start_LoadTest.bat secret-app` |
 
-```powershell
-.\Start_LoadTest.bat examples\config\PetStore_LoadTest.cfg
-```
-
-Only load public demo sites lightly, and only if you're allowed to. Delete the
-`examples` folder when you no longer need it.
+Only load public sites lightly, and only if you're allowed to. Delete an
+application's folder when you no longer need it.
 
 ## Development
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m unittest discover -s tools -v
 ```
 
 The tests cover the following:

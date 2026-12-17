@@ -7,10 +7,10 @@ disable-model-invocation: true
 
 Turn the user's SLA requirements into rules in [sla.json](../../../sla.json).
 The runner checks these rules after every run started from a settings file,
-and fails the run when one fails; `/jmeter-analyze` reports them in detail. A
-test can use another file through `SLA_FILE` in its settings file; edit that
-file instead when it is set. The rule format is described in the file's
-`_help` key and in the README section "SLAs".
+and fails the run when one fails; `/jmeter-analyze` reports them in detail.
+This is the only SLA file in the solution: every test's rules go under
+`"tests"` in it, keyed by `TEST_NAME`. The rule format is described in the
+file's `_help` key and in the README section "SLAs".
 
 ## Inputs
 
@@ -33,7 +33,7 @@ Read these from the text after the command:
 2. **Find the real labels.** List the labels the test records, so each rule
    matches real samples:
    - transaction controller and sampler `testname` values in the test's JMX
-     (from `JMX_FILE` in `config/<TestName>.cfg`, or the plan the user names);
+     (from `JMX_FILE` in `testplans/<App>/config/<TestName>.cfg`, or the plan the user names);
    - if a run exists, the `label` column of its latest `.jtl` under
      `reports\`. Transaction parent rows have a `URL` of `null`.
    Labels that contain variable values, such as a search term, need a prefix
@@ -62,12 +62,12 @@ Read these from the text after the command:
    exactly as a run would:
 
    ```powershell
-   python jmeter_tool.py --config config/<TestName>.cfg --check
+   python tools/jmeter_tool.py --config testplans/<App>/config/<TestName>.cfg --check
    ```
 
    The `SLA file` line must be `OK` and show the expected rule count. Without
    a settings file, use
-   `python -c "import jmeter_tool, pathlib; print(len(jmeter_tool.load_sla_rules(pathlib.Path('sla.json'), '<TestName>')))"`.
+   `python tools/jmeter_tool.py <plan> --spec-id <TestName> --sla sla.json --check`.
    Also make sure no rule uses `server_time` on transaction rows.
 6. **Report.** Show a table of the test's effective rules after the change:
    name, source (common or the test), label, rows, metric, percentile,
@@ -79,7 +79,7 @@ Read these from the text after the command:
 
 ## Rules
 
-- Change only the SLA file (`sla.json`, or the test's `SLA_FILE`).
+- Change only `sla.json`. Never create another SLA file.
 - Do not invent thresholds. If the user asks for suggestions, base them on
   measured values from a previous run, label them as suggestions, and confirm
   them with the user before writing them.

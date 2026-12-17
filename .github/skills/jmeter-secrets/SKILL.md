@@ -15,7 +15,7 @@ repository.
 Read these from the text after the command:
 
 - **Plan**: the JMX to secure. Default: `JMX_FILE` in the test's settings file
-  (`config/<TestName>.cfg`).
+  (`testplans/<App>/config/<TestName>.cfg`).
 - **Test name**: names the secrets file. Default: `TEST_NAME` in that settings
   file, else the JMX file name.
 - **Multiple accounts**: whether threads log in as different users from a
@@ -24,10 +24,10 @@ Read these from the text after the command:
 ## Steps
 
 1. **Scan the plan.** Run the runner's own check, which names fields but never
-   values:
+   values; its `Possible secret exposure` lines are the findings:
 
    ```powershell
-   python -c "import jmeter_tool, pathlib; [print(r) for r in jmeter_tool.find_secret_risks(jmeter_tool.validate_plan(pathlib.Path(r'<plan>')))]"
+   python tools/jmeter_tool.py <plan> --check
    ```
 
    Then read the plan for what the scan cannot see:
@@ -63,10 +63,10 @@ Read these from the text after the command:
    an empty file with owner-only access instead:
    `mkdir -m 700 -p ~/.jmeter-secrets && touch ~/.jmeter-secrets/<TEST_NAME>.secrets.properties && chmod 600 ~/.jmeter-secrets/<TEST_NAME>.secrets.properties`.
    Report the file paths. Do not open, read or edit the created files.
-4. **Verify.** Re-run the scan from step 1 and confirm that it prints nothing,
-   or explain each remaining warning. Then run
-   `python jmeter_tool.py --config config/<TestName>.cfg --check` (or
-   `python jmeter_tool.py <plan> --check`): the plan must parse and the
+4. **Verify.** Run
+   `python tools/jmeter_tool.py --config testplans/<App>/config/<TestName>.cfg --check` (or
+   `python tools/jmeter_tool.py <plan> --check`): the plan must parse, there must be
+   no `Possible secret exposure` lines (or explain each one), and the
    `Secrets file` line must be `OK`. Check that `.gitignore` covers any
    secrets-like file inside the workspace, and flag any that is not covered.
 5. **Hand over.** List:

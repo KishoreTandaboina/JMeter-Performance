@@ -12,7 +12,7 @@ Preserve the intended behavior, credentials handling, existing settings and vali
 test-element/hashTree structure. Make targeted changes and summarize them, including assumptions
 and any required plugins or data files. Do not run the plan.
 
-If no plan is attached, use `JMX_FILE` from the test's settings file (`config/<TestName>.cfg`) and say
+If no plan is attached, use `JMX_FILE` from the test's settings file (`testplans/<App>/config/<TestName>.cfg`) and say
 so; ask which test if there are several.
 
 ## Review checklist
@@ -50,8 +50,8 @@ property names the user must add to their secrets file (see README "Secrets", or
 ## Verify and hand over
 
 1. Check that the plan still parses, its data files exist, and review any remaining secret
-   warnings: `python jmeter_tool.py --config config/<TestName>.cfg --check` (or
-   `python jmeter_tool.py <plan> --check` when the plan has no settings file).
+   warnings: `python tools/jmeter_tool.py --config testplans/<App>/config/<TestName>.cfg --check` (or
+   `python tools/jmeter_tool.py <plan> --check` when the plan has no settings file).
 2. Summarize the changes by element name, the issues left open with their questions, and any new
    data files, properties or plugins.
 3. Suggest the next steps: review the plan in JMeter; `/jmeter-sla` if labels changed;

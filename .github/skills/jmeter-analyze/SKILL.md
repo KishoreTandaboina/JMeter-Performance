@@ -31,7 +31,7 @@ forms. Try them in this order:
 1. **Run folder**: a folder name such as `20261214-191235-PetStore_LoadTest`,
    or a path to it. That exact run.
 2. **Test plan**: a JMX path or file name, such as
-   `TestPlans\PetStore_LoadTest.jmx` or `PetStore_LoadTest.jmx`. The latest
+   `testplans\PetStore\PetStore_LoadTest.jmx` or `PetStore_LoadTest.jmx`. The latest
    run whose daily-log `JMX File` line is that plan.
 3. **Test name**: a `TEST_NAME`/spec ID, such as `PetStore_LoadTest`. The
    latest run with that test name.
@@ -59,9 +59,10 @@ otherwise use the default.
 - **Test name** (`daily` only): limit to one `TEST_NAME`/spec ID. Default: all
   tests that day.
 - **SLAs** (all modes): thresholds such as `p95<800ms`, `errors<1%`,
-  `throughput>=5/s`, optionally per transaction. Default: the SLA file the run
-  used, from the daily log's `SLA File` line, else `sla.json` at the workspace
-  root. The file combines common rules with the test's own rules (see SLA
+  `throughput>=5/s`, optionally per transaction. Default: `sla.json` at the
+  workspace root, the only SLA file in the solution. (Older daily logs may
+  name another `SLA File`; ignore it and use `sla.json`.) The file
+  combines common rules with the test's own rules (see SLA
   configuration). SLAs given in the request replace
   all of the file's rules for that analysis. Do not invent SLAs. If neither
   source has any for a test, report the measured values without a pass or
@@ -69,7 +70,7 @@ otherwise use the default.
   in the recommendations, labelled as suggestions.
 - **Baseline** (`daily` only): `baseline <test>`, a test reference to compare
   against. Default: the most recent earlier run with the same test name and
-  scope (VU label); if none, the most recent earlier run with the same test
+  scope (report label, such as 2Users120Secs); if none, the most recent earlier run with the same test
   name, with the load difference called out. In `compare` mode, test 1 is
   always the baseline.
 
@@ -84,7 +85,7 @@ Examples:
 
 ```text
 /jmeter-analyze single 20261214-191235-PetStore_LoadTest
-/jmeter-analyze single TestPlans\PetStore_LoadTest.jmx p95<800ms
+/jmeter-analyze single testplans\PetStore\PetStore_LoadTest.jmx p95<800ms
 /jmeter-analyze compare 20261214-191235-PetStore_LoadTest 20261215-120234-PetStore_LoadTest
 /jmeter-analyze compare PetStore_LoadTest@20261214 PetStore_LoadTest@20261215
 /jmeter-analyze daily 20261214
@@ -143,7 +144,7 @@ Examples:
 ## Where the data is
 
 Paths are relative to the workspace root; `reports` may be overridden by
-`OUTPUT_DIR` in the test's settings file (`config/<TestName>.cfg`) or
+`OUTPUT_DIR` in the test's settings file (`testplans/<App>/config/<TestName>.cfg`) or
 `config/local.cfg`.
 
 - `reports\execution-logs\JM_Logs_YYYYMMDD.txt`: daily log. Each run has a
@@ -158,13 +159,16 @@ Paths are relative to the workspace root; `reports` may be overridden by
 - `reports\execution-logs\<run>-jmeter.log`: the JMeter log for the test run;
   scan it for `ERROR` and `WARN`. If dashboard generation failed, its log is
   appended after `===== HTML dashboard generation log =====`.
-- `reports\<YYYYMMDD-HHMMSS>-<TestName>\` per run, with `-2`, `-3` and so on
-  appended when the same test started twice in one second. Older folders are
+- `reports\excel-html-reports\<YYYYMMDD-HHMMSS>-<TestName>\` per run, with
+  `-2`, `-3` and so on appended when the same test started twice in one
+  second. Runs from before this layout may sit directly under `reports`.
+  Older folders are
   named `<YYYYMMDD-HHMMSS>-<8-character ID>`; the daily log's
   `Output Directory` line gives each run's folder. Logged paths are absolute.
   If one no longer exists, for example because the workspace was moved or
-  renamed, use the folder with the same name under the current workspace's
-  `reports` folder. Each contains:
+  renamed or the folder was moved into `excel-html-reports`, use the folder
+  with the same name under the current workspace's
+  `reports\excel-html-reports` (or `reports`) folder. Each contains:
   - `<run>.jtl`: CSV with header `timeStamp,elapsed,label,responseCode,
     responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,
     grpThreads,allThreads,URL,Latency,IdleTime,Connect`. `timeStamp` is the
@@ -431,7 +435,7 @@ After saving the Markdown report, convert it to Word so stakeholders get a
 single file:
 
 ```powershell
-python report_tool.py reports\analysis\<report>.md
+python tools/report_tool.py reports\analysis\<report>.md
 ```
 
 This writes `<report>.docx` next to the Markdown file. The Word file has a

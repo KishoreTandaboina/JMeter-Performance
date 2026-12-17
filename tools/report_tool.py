@@ -30,6 +30,7 @@ from docx.shared import Inches, Pt, RGBColor
 
 HEADER_FILL = "1F4E78"
 RUN_FOLDER = re.compile(r"^\d{8}-\d{6}-[A-Za-z0-9_.-]+$")
+RUNS_FOLDER = "excel-html-reports"
 INLINE = re.compile(r"(\*\*.+?\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))")
 
 
@@ -208,16 +209,20 @@ def add_page_number_footer(section, note: str) -> None:
 # --------------------------------------------------------------- Run data ---
 
 def find_runs(markdown: str, reports: Path) -> list[Path]:
-    """Run folders under ``reports`` whose names appear in the report, in order of first mention."""
-    found = []
-    if not reports.is_dir():
-        return found
-    for folder in reports.iterdir():
-        if folder.is_dir() and RUN_FOLDER.match(folder.name):
+    """Run folders whose names appear in the report, in order of first mention.
+
+    Looks in ``reports/excel-html-reports`` and in ``reports`` itself."""
+    found = {}
+    for root in (reports / RUNS_FOLDER, reports):
+        if not root.is_dir():
+            continue
+        for folder in root.iterdir():
+            if folder.name in found or not (folder.is_dir() and RUN_FOLDER.match(folder.name)):
+                continue
             match = re.search(re.escape(folder.name) + r"(?![\w])(?!-\d+(?![\w-]))", markdown)
             if match and any(folder.glob("*.jtl")):
-                found.append((match.start(), folder))
-    return [folder for _, folder in sorted(found)]
+                found[folder.name] = (match.start(), folder)
+    return [folder for _, folder in sorted(found.values())]
 
 
 def dashboard_tables(dashboard: Path) -> dict[str, dict]:
@@ -553,7 +558,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("reports", nargs="+", type=Path,
                         help="Analysis .md files, or folders of them (for example reports\\analysis)")
     parser.add_argument("--runs-root", type=Path,
-                        help="Folder holding the run folders (default: the parent of the report's folder)")
+                        help="Folder holding the run folders, directly or in excel-html-reports "
+                             "(default: the parent of the report's folder)")
     parser.add_argument("--branding", type=Path,
                         help=f"Branding file (KEY=value: {', '.join(BRANDING_KEYS)}); default {DEFAULT_BRANDING} "
                              "when it exists")
