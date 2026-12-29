@@ -6,7 +6,6 @@
 #   ./start_loadtest.sh path/to/settings.cfg   run another settings file
 #   ./start_loadtest.sh MyTest --check         check Java, JMeter, plugins and the test's files
 #   ./start_loadtest.sh MyTest --threads 5     options after the test override its settings file
-#   ./start_loadtest.sh MyTest --confirm RUN   unattended run (CI); only for authorized targets
 set -eu
 cd "$(dirname "$0")"
 PYTHON=${PYTHON:-python3}

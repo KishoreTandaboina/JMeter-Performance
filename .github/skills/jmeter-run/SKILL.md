@@ -7,8 +7,7 @@ disable-model-invocation: true
 
 Create or update the test's settings file, `testplans/<App>/config/<TestName>.cfg`, for the
 load the user describes, check that it can run, and hand it over to the user
-to start. The user always starts the test and types `RUN`; this skill never
-does. The format of the settings file is in
+to start. The user starts the test with the launcher; this skill never does. The format of the settings file is in
 [config/_template.cfg](../../../config/_template.cfg) and in the README section
 "Settings files".
 
@@ -67,7 +66,6 @@ anything optional that is not given.
    - Set `LOAD_MODEL` back to `standard` for standard tests.
    - Never put machine paths (`JMETER_PATH`) in a test's file; they belong in
      `config/local.cfg`.
-   - Never put `--confirm` anywhere.
 4. **Check readiness.** Run:
 
    ```powershell
@@ -89,37 +87,26 @@ anything optional that is not given.
    - **No SLAs for this test:** if `sla.json` has no `tests`
      entry for `TEST_NAME`, say that only the common rules apply, and suggest
      `/jmeter-sla`.
-5. **Dry run.** Answer `no` at the prompt, so the runner prints the effective
-   load profile and exits without starting JMeter:
-
-   ```powershell
-   cmd /c "set NO_PAUSE=1&& (echo no) | Start_LoadTest.bat <TestName>"
-   ```
-
-   On Linux or macOS, use `echo no | ./start_loadtest.sh <TestName>`. Expect
-   `Test cancelled.` Show the printed `Load profile` and `SLAs` lines. If the
-   runner reports an error instead, fix the settings and repeat, or report the
-   blocker.
-6. **Hand over.** Summarize:
+5. **Hand over.** Summarize:
    - the settings you changed (old → new);
    - the readiness results;
-   - the dry-run load profile.
+   - the load profile you computed (peak users and total duration).
 
-   Then tell the user how to start the test:
+   Do not run the launchers to preview: they start the test as soon as they
+   are invoked, so this skill never runs them. Then tell the user how to start
+   the test:
    1. Run `Start_LoadTest.bat <TestName>` (or `./start_loadtest.sh <TestName>`)
       from the workspace folder, or double-click `Start_LoadTest.bat` and pick
       the test.
    2. Check the plan, target and load profile it prints.
-   3. Type `RUN` to start, only if you are authorized to load-test the target.
-   4. When it finishes, check the SLA results it prints. Then analyze the run
+   3. When it finishes, check the SLA results it prints. Then analyze the run
       with `/jmeter-analyze single <TestName>`.
 
 ## Rules
 
 - Never start a load test:
-  - don't run the launchers or `tools/jmeter_tool.py` with any input other than
-    `no`;
-  - don't pass `--confirm`;
+  - don't run `Start_LoadTest.bat`, `start_loadtest.sh` or `tools/jmeter_tool.py`
+    except with `--check`;
   - never run JMeter directly.
 - Change only the test's settings file. Do not change the JMX,
   `tools/jmeter_tool.py`, `config/local.cfg`, `sla.json` or secrets files.
