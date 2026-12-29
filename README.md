@@ -17,9 +17,9 @@ with stakeholders.
 - **Reports:** per run, an HTML dashboard, an Excel summary with an SLA sheet,
   and execution logs. Per analysis, a branded Word report with tables and
   charts.
-- **Safe by default:** an explicit `RUN` confirmation, secrets kept outside
-  the repository, scans for leaked secrets, and hardened XML and command-line
-  handling (see [Security](#security)).
+- **Safe by default:** secrets kept outside the repository, scans for leaked
+  secrets, and hardened XML and command-line handling (see
+  [Security](#security)).
 
 The command-line tools never call an AI model. Creation, refinement and
 analysis happen in Copilot chat.
@@ -77,7 +77,7 @@ analysis happen in Copilot chat.
    `/jmeter-sla`, and secrets with `/jmeter-secrets`.
 8. **Run it.** Run `Start_LoadTest.bat <TestName>` (Windows) or
    `./start_loadtest.sh <TestName>` (Linux/macOS), check the plan and load it
-   prints, and type `RUN`.
+   prints.
 9. **Analyze and share.** Run `/jmeter-analyze single <TestName>` and send the
    `.docx` from `reports/analysis` to stakeholders.
 
@@ -111,11 +111,11 @@ Six Copilot skills in [.github/skills](.github/skills) cover the workflow:
 | `/jmeter-refine` | Reviews a plan and fixes assertions, correlation, labels, data, load model and listeners. | The plan |
 | `/jmeter-secrets` | Makes a plan secret-safe and creates your private secrets or credentials files. | The plan, files in `~/.jmeter-secrets` |
 | `/jmeter-sla` | Adds, changes or reviews SLA rules. | `sla.json` |
-| `/jmeter-run` | Configures a test's settings (standard or step load), then checks it with a dry run. It never starts the test. | `config/<TestName>.cfg` |
+| `/jmeter-run` | Configures a test's settings (standard or step load), then checks it with `--check`. It never starts the test. | `config/<TestName>.cfg` |
 | `/jmeter-analyze` | Analyzes one test, compares two, or analyzes a day's runs, and creates the Word report. | `reports/analysis` |
 
 Skills only start when you call them by name. None of them starts a load
-test: you always start it yourself by typing `RUN`. Do not include secrets in
+test: you start it yourself with the launcher. Do not include secrets in
 chat or JMX files, and follow the client's and your organization's policies
 before sharing plans or response data with any AI service.
 
@@ -152,7 +152,7 @@ before sharing plans or response data with any AI service.
 2. `/jmeter-secrets` if it logs in or uses API keys.
 3. `/jmeter-sla` to agree the targets.
 4. `/jmeter-run` to configure and preflight. Then run
-   `Start_LoadTest.bat <TestName>` and type `RUN`.
+   `Start_LoadTest.bat <TestName>`.
 5. `/jmeter-analyze single <TestName>`. After a change, run again and use
    `/jmeter-analyze compare <before> <after>`.
 
@@ -211,7 +211,7 @@ for example `25Users3600Secs`, `50UsersStep1660Secs` or `20UsersUTG640Secs`.
 A test name is looked up in every application's `config/` folder, so test
 names must be unique across applications. Both launchers print the plan, the
 JMeter used, the secrets file path, the effective load profile and the SLA
-rule count. They then ask you to type `RUN`. The batch file pauses at the end
+rule count, then start the run. The batch file pauses at the end
 unless `CI` or `NO_PAUSE` is set.
 
 You can also call the runner directly, with a settings file or with options
@@ -244,8 +244,6 @@ It exits with 1 when something blocks a run.
 
 ### Unattended runs and CI
 
-- Pass `--confirm RUN` to skip the prompt, only for targets you are authorized
-  to load-test. Never put the confirmation in a settings file.
 - Set `CI` (most CI systems do) or `NO_PAUSE` so the batch file doesn't wait
   for a key.
 - Exit codes:
@@ -262,7 +260,7 @@ Example GitHub Actions step on a runner with Java and JMeter installed:
 
 ```yaml
 - run: python -m pip install -r requirements.txt
-- run: ./start_loadtest.sh Shop_Browse --confirm RUN
+- run: ./start_loadtest.sh Shop_Browse
   env:
     JMETER_HOME: /opt/apache-jmeter
     JMETER_SECRETS: ${{ runner.temp }}/shop.secrets.properties
@@ -575,8 +573,8 @@ python tools/report_tool.py reports/analysis --client "Contoso" --classification
 ## Security
 
 **What the runner protects against:**
-- **Explicit consent:** every run needs a typed `RUN`, or `--confirm RUN` for
-  unattended runs. Only test systems you are authorized to load.
+- **Explicit consent:** only run test systems you are authorized to load.
+  Launchers start the run as soon as they are invoked.
 - **Settings are data:** settings files are parsed, never run as scripts, and
   unknown keys are rejected.
 - **Command-line safety:** Windows runs `jmeter.bat` through `cmd.exe`, which

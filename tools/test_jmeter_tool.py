@@ -18,6 +18,10 @@ class ReportTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
+        # Machine settings are read from ./config/local.cfg, so run each test from an empty folder.
+        previous = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, previous)
 
     def write_jtl(self, rows):
         path = self.root / "results.jtl"
@@ -114,16 +118,10 @@ class ReportTests(unittest.TestCase):
         rows, _ = jmeter_tool.read_results(self.write_jtl([(1, 0, "request", "true")]))
         self.assertIsNone(rows[0][-1])
 
-    def test_run_requires_confirmation_and_reports_sample_failures(self):
+    def test_run_reports_sample_failures(self):
         plan = self.root / "plan.jmx"
         plan.write_text("<jmeterTestPlan/>", encoding="utf-8")
         output = self.root / "output"
-        with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
-             patch("builtins.input", return_value="no"), \
-             patch("jmeter_tool.subprocess.run") as process:
-            self.assertEqual(jmeter_tool.run(plan, None, output), 1)
-            process.assert_not_called()
-            self.assertFalse(output.exists())
 
         def fake_jmeter(command, cwd, check):
             if "-g" in command:
@@ -133,7 +131,6 @@ class ReportTests(unittest.TestCase):
             return type("Result", (), {"returncode": 0})()
 
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
-             patch("builtins.input", return_value="RUN"), \
              patch("jmeter_tool.subprocess.run", side_effect=fake_jmeter):
             self.assertEqual(jmeter_tool.run(plan, None, output), 1)
         run_dir, = self.run_dirs(output)
@@ -156,7 +153,6 @@ class ReportTests(unittest.TestCase):
             return type("Result", (), {"returncode": 2})()
 
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
-             patch("builtins.input", return_value="RUN"), \
              patch("jmeter_tool.subprocess.run", side_effect=fake_jmeter):
             self.assertEqual(jmeter_tool.run(plan, None, self.root / "output"), 1)
         run_dir, = self.run_dirs(self.root / "output")
@@ -168,7 +164,6 @@ class ReportTests(unittest.TestCase):
         output = self.root / "output"
 
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
-             patch("builtins.input", return_value="RUN"), \
              patch("jmeter_tool.subprocess.run", side_effect=self.fake_jmeter), \
              patch("jmeter_tool.datetime") as clock:
             clock.now.return_value.strftime.return_value = "20261214-120000"
@@ -203,7 +198,6 @@ class ReportTests(unittest.TestCase):
         plan.write_text("<jmeterTestPlan/>", encoding="utf-8")
         output = self.root / "output"
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
-             patch("builtins.input", return_value=" RUN "), \
              patch("jmeter_tool.subprocess.run", return_value=SimpleNamespace(returncode=3)):
             self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output)]), 1)
         log = self.execution_log(output)
@@ -227,7 +221,7 @@ class ReportTests(unittest.TestCase):
 
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
              patch("jmeter_tool.subprocess.run", side_effect=broken_script), patch("sys.stderr"):
-            self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output), "--confirm", "RUN"]), 1)
+            self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output)]), 1)
         log = self.execution_log(output)
         self.assertIn("JMeter Log Errors: 1, first: o.a.j.JMeter: Uncaught exception in thread ThreadGroup 1-1", log)
         self.assertIn("Outcome: FAILED: JMeter logged 1 error(s)", log)
@@ -239,8 +233,8 @@ class ReportTests(unittest.TestCase):
             with self.subTest(argument=argument), \
                  patch.dict(os.environ, {"JMETER_PATH": r'"C:\jm\jmeter.bat"'}), \
                  patch("jmeter_tool.shutil.which", return_value="jmeter") as which, \
-                 patch("builtins.input", return_value="no"):
-                self.assertEqual(jmeter_tool.run(plan, argument, self.root / "output"), 1)
+                 patch("jmeter_tool.subprocess.run", side_effect=self.fake_jmeter):
+                self.assertEqual(jmeter_tool.run(plan, argument, self.root / "output"), 0)
                 which.assert_called_once_with(expected)
 
     def test_invalid_report_name_is_rejected_before_execution(self):
@@ -280,7 +274,6 @@ class ReportTests(unittest.TestCase):
             return self.fake_jmeter(command, cwd, check)
 
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
-             patch("builtins.input", return_value="RUN"), \
              patch("jmeter_tool.subprocess.run", side_effect=fake_jmeter):
             self.assertEqual(jmeter_tool.main([
                 str(plan), "--output", str(output), "--on-sample-error", "StopThread", "--threads", "2",
@@ -322,11 +315,10 @@ class ReportTests(unittest.TestCase):
         }
         for name, (xml, arguments) in cases.items():
             plan.write_text(xml, encoding="utf-8")
-            with self.subTest(name), patch("builtins.input") as prompt, \
+            with self.subTest(name), \
                  patch("jmeter_tool.shutil.which", return_value="jmeter"), \
                  patch("jmeter_tool.subprocess.run") as process:
                 self.assertEqual(jmeter_tool.main([str(plan), "--output", str(self.root / "out"), *arguments]), 1)
-                prompt.assert_not_called()
                 process.assert_not_called()
 
     def test_user_properties_file_is_added_to_test_run_and_dashboard(self):
@@ -336,7 +328,6 @@ class ReportTests(unittest.TestCase):
         properties.write_text("jmeter.reportgenerator.exporter.html.series_filter=^(Home)$\n", encoding="utf-8")
         output = self.root / "output"
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
-             patch("builtins.input", return_value="RUN"), \
              patch("jmeter_tool.subprocess.run", side_effect=self.fake_jmeter) as process:
             self.assertEqual(jmeter_tool.main([
                 str(plan), "--output", str(output), "--user-properties", f'"{properties}"',
@@ -348,7 +339,6 @@ class ReportTests(unittest.TestCase):
         self.assertIn(f"User Properties: {properties.resolve()}", self.execution_log(output))
 
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
-             patch("builtins.input", return_value="RUN"), \
              patch("jmeter_tool.subprocess.run", side_effect=self.fake_jmeter) as process:
             self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output), "--user-properties", ""]), 0)
         for call in process.call_args_list:
@@ -362,7 +352,6 @@ class ReportTests(unittest.TestCase):
         secrets.write_text("app.password=TopSecretValue\n", encoding="utf-8")
         output = self.root / "output"
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
-             patch("builtins.input", return_value="RUN"), \
              patch("jmeter_tool.subprocess.run", side_effect=self.fake_jmeter) as process:
             self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output), "--secrets", str(secrets)]), 0)
         run_command, dashboard_command = (call.args[0] for call in process.call_args_list)
@@ -382,10 +371,9 @@ class ReportTests(unittest.TestCase):
         output.mkdir()
         inside_output.write_text("a=b\n", encoding="utf-8")
         for secrets in (self.root / "missing.properties", inside_output):
-            with self.subTest(str(secrets)), patch("builtins.input") as prompt, \
+            with self.subTest(str(secrets)), \
                  patch("jmeter_tool.subprocess.run") as process:
                 self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output), "--secrets", str(secrets)]), 1)
-                prompt.assert_not_called()
                 process.assert_not_called()
 
     def test_plaintext_secrets_and_secrets_in_urls_are_flagged_without_values(self):
@@ -419,9 +407,8 @@ class ReportTests(unittest.TestCase):
     def test_missing_user_properties_file_is_rejected_before_execution(self):
         plan = self.root / "plan.jmx"
         plan.write_text("<jmeterTestPlan/>", encoding="utf-8")
-        with patch("builtins.input") as prompt, patch("jmeter_tool.subprocess.run") as process:
+        with patch("jmeter_tool.subprocess.run") as process:
             self.assertEqual(jmeter_tool.main([str(plan), "--user-properties", str(self.root / "missing.properties")]), 1)
-            prompt.assert_not_called()
             process.assert_not_called()
 
     def test_invalid_load_setting_values_are_rejected(self):
@@ -514,7 +501,7 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
         self.assertEqual(jmeter_tool.read_settings(commented),
                          {"LOAD_MODEL": "standard", "DURATION": "", "TEST_NAME": "Shop #1", "JMX_FILE": "a#b.jmx"})
 
-    def test_config_run_merges_local_settings_builds_label_and_skips_prompt_with_confirm(self):
+    def test_config_run_merges_local_settings_and_builds_label(self):
         plan = self.root / "plan.jmx"
         plan.write_text(self.THREAD_GROUP_PLAN, encoding="utf-8")
         output = self.root / "out"
@@ -523,10 +510,8 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
                                                  "RAMP_UP=2\nLOOP_COUNT=INFINITE\nSPECIFY_THREAD_LIFETIME=true\n"
                                                  "DURATION=60\n")
         with patch("jmeter_tool.shutil.which", return_value="jmeter") as which, \
-             patch("builtins.input") as prompt, \
              patch("jmeter_tool.subprocess.run", side_effect=self.fake_jmeter):
-            self.assertEqual(jmeter_tool.main(["--config", str(config), "--confirm", "RUN", "--threads", "6", "--sla", ""]), 0)
-        prompt.assert_not_called()
+            self.assertEqual(jmeter_tool.main(["--config", str(config), "--threads", "6", "--sla", ""]), 0)
         which.assert_called_once_with("C:/jm/bin/jmeter.bat")
         run_dir, = self.run_dirs(output)
         self.assertTrue((run_dir / f"{run_dir.name}-6Users60Secs.html").is_file())
@@ -538,13 +523,13 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
         config = self.write_settings("Std.cfg", f"JMX_FILE={plan}\nOUTPUT_DIR={self.root / 'out'}\nTHREADS=4\n"
                                                 "SPECIFY_THREAD_LIFETIME=true\nDURATION=60\nSTEP_START_USERS=9\n"
                                                 "STEP_COUNT=9\nSTEP_HOLD=9\n")
-        with patch("jmeter_tool.shutil.which", return_value="jmeter"), patch("builtins.input", return_value="no"), \
+        with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
+             patch("jmeter_tool.subprocess.run", return_value=SimpleNamespace(returncode=3)), \
              patch("sys.stdout") as stdout:
             self.assertEqual(jmeter_tool.main(["--config", str(config), "--load-model", "ultimate", "--sla", "",
                                                "--step-start-users", "2", "--step-count", "2", "--step-hold", "5"]), 1)
         printed = "".join(call.args[0] for call in stdout.write.call_args_list)
         self.assertIn("Ultimate Thread Group, peak users=4", printed)
-        self.assertIn("Test cancelled.", printed)
 
     def test_machine_settings_apply_without_a_settings_file(self):
         self.addCleanup(os.chdir, os.getcwd())
@@ -553,9 +538,8 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
         plan = self.root / "plan.jmx"
         plan.write_text("<jmeterTestPlan/>", encoding="utf-8")
         with patch("jmeter_tool.shutil.which", return_value="jmeter") as which, \
-             patch("builtins.input", return_value="no") as prompt:
+             patch("jmeter_tool.subprocess.run", return_value=SimpleNamespace(returncode=3)):
             self.assertEqual(jmeter_tool.main([str(plan)]), 1)
-        prompt.assert_called_once()
         which.assert_called_once_with("C:/tools/jmeter/bin/jmeter.bat")
 
     def test_jmeter_home_is_used_when_jmeter_path_is_not_set(self):
@@ -622,10 +606,9 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
         plan.write_text("<jmeterTestPlan/>", encoding="utf-8")
         sla = self.root / "sla.json"
         sla.write_text('{"common": [{"name": "x", "label": "*", "metric": "latency", "max": 1}]}', encoding="utf-8")
-        with patch("jmeter_tool.shutil.which", return_value="jmeter"), patch("builtins.input") as prompt, \
+        with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
              patch("sys.stderr") as stderr:
             self.assertEqual(jmeter_tool.main([str(plan), "--sla", str(sla)]), 1)
-        prompt.assert_not_called()
         self.assertIn("metric must be one of", "".join(call.args[0] for call in stderr.write.call_args_list))
 
     def test_failed_sla_fails_the_run_and_is_logged_and_added_to_excel(self):
@@ -640,8 +623,7 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
         output = self.root / "output"
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
              patch("jmeter_tool.subprocess.run", side_effect=self.fake_jmeter):
-            self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output), "--sla", str(sla),
-                                               "--confirm", "RUN"]), 1)
+            self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output), "--sla", str(sla)]), 1)
         log = self.execution_log(output)
         self.assertIn("SLAs: 1/2 passed", log)
         self.assertIn("SLA: FAIL: Fast [common] request response_time p90 = 100 (threshold < 50, n=1)", log)
@@ -670,7 +652,6 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
 
         with patch("jmeter_tool.shutil.which", return_value="jmeter"), \
              patch("jmeter_tool.check_ultimate_plugin"), \
-             patch("builtins.input", return_value="RUN"), \
              patch("jmeter_tool.subprocess.run", side_effect=fake_jmeter):
             self.assertEqual(jmeter_tool.main([str(plan), "--output", str(output), "--load-model", "ultimate",
                                                *arguments]), 0)
@@ -722,10 +703,9 @@ log.info("token " + vars.get("token"))</stringProp></JSR223PreProcessor>
         executable.parent.mkdir()
         plan = self.root / "plan.jmx"
         plan.write_text(self.THREAD_GROUP_PLAN, encoding="utf-8")
-        with patch("jmeter_tool.shutil.which", return_value=str(executable)), patch("builtins.input") as prompt, \
+        with patch("jmeter_tool.shutil.which", return_value=str(executable)), \
              patch("sys.stderr") as stderr, patch("jmeter_tool.subprocess.run") as process:
             self.assertEqual(jmeter_tool.main([str(plan), "--load-model", "ultimate", "--utg-schedule", "1,0,1,1,0"]), 1)
-            prompt.assert_not_called()
             process.assert_not_called()
         self.assertIn("jmeter-plugins-casutg", "".join(call.args[0] for call in stderr.write.call_args_list))
         (extensions / "jmeter-plugins-casutg-3.1.1.jar").touch()

@@ -7,7 +7,6 @@ REM   Start_LoadTest.bat MyTest                  run testplans\<App>\config\MyTe
 REM   Start_LoadTest.bat path\to\settings.cfg    run another settings file
 REM   Start_LoadTest.bat MyTest --check          check Java, JMeter, plugins and the test's files
 REM   Start_LoadTest.bat MyTest --threads 5      options after the test override its settings file
-REM   Start_LoadTest.bat MyTest --confirm RUN    unattended run (CI); only for authorized targets
 REM Set CI or NO_PAUSE to skip the pause at the end.
 
 CD /D "%~dp0"

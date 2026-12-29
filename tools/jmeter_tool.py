@@ -387,7 +387,7 @@ def apply_ultimate_settings(tree: ET.ElementTree, settings: ThreadSettings) -> N
 
 
 def check_ultimate_plugin(tree: ET.ElementTree, executable: str) -> None:
-    """Fail before the RUN prompt when the plan needs the Custom Thread Groups plugin and it is missing."""
+    """Fail before the run starts when the plan needs the Custom Thread Groups plugin and it is missing."""
     if not ultimate_groups(tree):
         return
     extensions = Path(executable).resolve().parent.parent / "lib" / "ext"
@@ -831,8 +831,7 @@ def format_sla(result: SlaResult) -> str:
 
 def run(plan: Path, jmeter: str | None, output_root: Path,
         spec_id: str | None = None, label: str = "all", settings: ThreadSettings | None = None,
-        user_properties: Path | None = None, secrets: Path | None = None, sla: Path | None = None,
-        confirmed: bool = False) -> int:
+        user_properties: Path | None = None, secrets: Path | None = None, sla: Path | None = None) -> int:
     plan = plan.resolve()
     tree = validate_plan(plan)
     if user_properties is not None:
@@ -887,16 +886,6 @@ def run(plan: Path, jmeter: str | None, output_root: Path,
         print(f"SLAs: {len(sla_rules)} rule(s) from {sla}")
     print("Review the plan, target systems, load and scripts before running.")
     print("JMX files can execute local code and send network traffic.")
-    if confirmed:
-        print("Confirmed with --confirm RUN.")
-    else:
-        try:
-            confirmation = input("Type RUN to confirm an authorized local test: ")
-        except EOFError as exc:
-            raise ValueError("Confirmation required; type RUN, or pass --confirm RUN for unattended runs") from exc
-        if confirmation.strip() != "RUN":
-            print("Test cancelled.")
-            return 1
 
     started_at = datetime.now()
     timestamp = started_at.strftime("%Y%m%d-%H%M%S")
@@ -1244,9 +1233,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path,
                         help="Settings file such as testplans\\MyApp\\config\\MyTest.cfg (KEY=value); config\\local.cfg is "
                              "read first for machine settings. Command-line options override the file.")
-    parser.add_argument("--confirm", choices=["RUN"],
-                        help="Skip the interactive prompt for unattended runs, for example in CI. Only use it for "
-                             "targets you are authorized to load-test.")
     parser.add_argument("--check", action="store_true",
                         help="Check Java, JMeter, plugins, Python packages and the test's files, then exit")
     parser.add_argument("--jmeter", help="Path to JMeter executable (defaults to JMETER_PATH, JMETER_HOME, then PATH)")
@@ -1341,7 +1327,7 @@ def main(argv: list[str] | None = None) -> int:
     label = args.label or auto_label(settings, from_steps=args.utg_schedule is None)
     try:
         return run(plan, args.jmeter, args.output, args.spec_id, label, settings, args.user_properties,
-                   secrets, args.sla, confirmed=args.confirm == "RUN")
+                   secrets, args.sla)
     except (OSError, ValueError, csv.Error) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
