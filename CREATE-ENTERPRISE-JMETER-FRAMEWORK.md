@@ -72,6 +72,15 @@ git -C $dst init
 
 Untracked and ignored files (`reports/`, `config/local.cfg`, `.env*`) are not copied.
 
+The skills guide `.github/skills/README.md` may not be committed yet. If it exists in `SOURCE` and is not tracked, copy it too:
+
+```powershell
+New-Item -ItemType Directory -Force -Path (Join-Path '<TARGET>' '.github\skills') | Out-Null
+Copy-Item -LiteralPath '<SOURCE>\.github\skills\README.md' -Destination '<TARGET>\.github\skills\README.md'
+```
+
+This folder also includes `config/local.cfg.example` (tracked, so it is copied), `New-SecretsFile.ps1`, `sla.json`, `config/_report.cfg`, and `tools/report_tool.py`. Nothing else needs to be created for them.
+
 ### Step 3: Add QA environment file support
 
 **3a.** Create `TARGET\.env.qa.example` with exactly this content:
@@ -123,6 +132,10 @@ ignores `.env.*` except `.env.qa.example`.
   console, in logs or in reports.
 - The runner warns that the file is inside the working folder. That warning is
   expected here. Keep the file private and never copy it elsewhere.
+- Other option: `/jmeter-secrets` or `New-SecretsFile.ps1` create a private file
+  in `%USERPROFILE%\.jmeter-secrets\<TestName>.secrets.properties`. Use that
+  instead of `.env.qa` when a test should not depend on the QA file. The
+  runner uses it when no `SECRETS_FILE` is set.
 
 ```
 
@@ -186,6 +199,7 @@ Tell the user, without any credential values:
    - Set `JMETER_HOME` and open a new terminal, for example
      `setx JMETER_HOME "C:\apache-jmeter-5.6.3"`.
    - Or uncomment and set `JMETER_PATH` in `config\local.cfg`.
+   - `JMETER_HOME` is the install folder (for example `C:\apache-jmeter-5.6.3`), not its `bin` folder. `JMETER_PATH` is the `jmeter.bat` script.
 
 4. **Check the machine and the test** (run from the framework folder):
 
@@ -195,13 +209,13 @@ Tell the user, without any credential values:
 
    Every line must show `OK`. Fix any `FAIL` before you continue.
 
-5. **Run the test:**
+5. **Run the test.** There is no confirmation prompt. The run starts as soon as you run the launcher:
 
    ```powershell
    .\Start_LoadTest.bat secret-app
    ```
 
-   Check the plan and load it prints.
+   Check the plan and load it prints. The window waits for a key at the end; set `NO_PAUSE=1` to skip the wait.
 
 6. **Find the results:**
    - `reports\excel-html-reports\<run folder>`: the Excel summary, the SLA sheet and the HTML dashboard.
@@ -213,15 +227,26 @@ Tell the user, without any credential values:
    /jmeter-analyze single secret-app
    ```
 
-   The Word report is written to `reports\analysis`. Send it to stakeholders.
+   The Word report is written to `reports\analysis`, branded from `config\_report.cfg`. Send it to stakeholders. `/jmeter-analyze compare` and `/jmeter-analyze daily` cover comparisons between runs and daily summaries.
 
-8. **Add your own test** (optional):
+8. **Use the Copilot skills** (Agent mode, `.github\skills\`). Each skill has a README with examples in `.github\skills\README.md`:
+
+   | Command | Use it to |
+   |---|---|
+   | `/jmeter-create` | Create a plan under `testplans\<App>\` from requirements |
+   | `/jmeter-secrets` | Create private secrets files and check for leaks |
+   | `/jmeter-run` | Set the load in a test's settings file and run it |
+   | `/jmeter-sla` | Add or change SLA rules in `sla.json` |
+   | `/jmeter-refine` | Improve an existing plan |
+   | `/jmeter-analyze` | Create the Word report from a run |
+
+9. **Add your own test** (optional):
    - Use `/jmeter-create` to create a plan under `testplans\<App>\`.
    - Copy `config\_template.cfg` to `testplans\<App>\config\<TestName>.cfg` and set the load.
-   - Add SLA rules with `/jmeter-sla`, and secrets with `/jmeter-secrets`.
+   - Add SLA rules to `sla.json` with `/jmeter-sla`. Its `"tests"` map is keyed by test name. Secrets are added with `/jmeter-secrets`.
    - Brand the reports in `config\_report.cfg`.
 
-9. **Commit when ready** to your own repository. `.env.qa` and `config\local.cfg` stay out of the commit.
+10. **Commit when ready** to your own repository. `.env.qa` and `config\local.cfg` stay out of the commit.
 
 ### Troubleshooting
 
@@ -232,3 +257,6 @@ Tell the user, without any credential values:
 | The test logs in with an empty or `1` value | A key is missing or misspelled in `.env.qa`. The plan's `${__P(...)}` name must match the key exactly. |
 | `Unknown setting` | A settings file has a typo in a key name. Compare it with `config\_template.cfg`. |
 | SLA failures | Read the Excel SLA sheet. A failed SLA fails the run with exit code 1. |
+| `Secrets file must not be inside the output directory` | Move the file out of `reports\`. Keep `.env.qa` in the framework root. |
+| Word report is missing | Run `/jmeter-analyze` after a run finishes, and check `reports\analysis`. Install the Python packages again if `python-docx` is missing. |
+| Skills are not available in Copilot Chat | Open the framework folder itself in VS Code, so `.github\skills\` is loaded. |
